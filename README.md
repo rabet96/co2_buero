@@ -1,21 +1,15 @@
 # co2_buero
 
-CO2-Ampel für ESP32 (Dev Module) – Büro/Raum-Überwachung.
+CO2-Ampel für ESP32 (Dev Module) – Uni/Büro-Überwachung.
 
-- **MH-Z19B**: CO2 über PWM (Interrupt-erfasst), Infos über UART2
-- **DHT22**: Temperatur und Luftfeuchte
-- **SSD1306 OLED** (I2C): Display mit Seitenwechsel, Wächter initialisiert bei I2C-Fehlern neu
-- **LEDs**: CO2-Ampel (Grün < 700 ppm, Gelb < 1400 ppm, sonst Rot) plus Feuchte-Warnung
-- **MQTT**: Versand der Werte an einen Broker (Standard: Raspberry at 192.168.178.44)
-- **Monitor**: HTTPS-POST an monitor3.uedasoft.com
-- **Webserver**: OTA-Update mit HTTP-Basic-Auth
+- **MH-Z19B (PWM an Pin 5, Interrupt-erfasst)**: CO2-Messung alle 2 Minuten; serielle Verbindung nur für Infos in `setup()`
+- **DHT22**: Temperatur und Luftfeuchte (eigene Routine mit Mikrosekunden-Timeouts), Messzyklus beim Display-Seitenwechsel
+- **SSD1306 OLED** (I2C): Display mit Seitenwechsel und I2C-Wächter
+- **LEDs**: CO2-Ampel (Grün <= 700 ppm, Gelb <= 1400 ppm, sonst Rot); interne Status-LED (GPIO 2) bleibt aus
+- **WLAN**: eduroam (WPA2-Enterprise) zuerst, danach Launchpad (WPA2-PSK, optional)
+- **Monitor**: HTTPS-POST an monitor3.uedasoft.com alle 5 Minuten (TLS mit fester Root-CA GTS Root R4 verifiziert, benoetigt gueltige NTP-Zeit)
 
-## sketch
+## secrets.h
 
-`co2_buero.ino` – aktueller Stand:
-
-- CO2-Messung alle 2 Minuten
-- MQTT-Versand alle 10 Minuten, **nur wenn mit WLAN „LAUNCHPAD“ verbunden**; sonst wird der Termin übersprungen (kein Nachholen)
-- Display + LEDs zeitgesteuert ein/aus
-
-Zugangsdaten (WLAN, Admin-Login) gehören in `secrets.h` und sind nicht versioniert.
+Zugangsdaten (eduroam, Launchpad) und Pondslider-Monitor-ValueIDs gehören in `secrets.h`
+(Vorlage: `secrets.example.h`) und sind per `.gitignore` nicht versioniert.
