@@ -5,6 +5,10 @@
     - MH-Z19B: CO2 (seriell) und Temperatur
     - DHT22:   Temperatur und Luftfeuchte
 
+   V24 - Monitor-HTTPS mit fester Verifizierung: WiFiClientSecure mit
+         Root-CA GTS Root R4 (MONITOR_CA_CERT); ohne gueltige Zeit (NTP)
+         wird nicht gesendet, naechster Versuch nach 5 min.
+
    V23 - Status-LED des DevKit (GPIO 2) wird in setup() ausgeschaltet.
 
    V22 - CO2-Messung wieder per PWM (Pin 5, grün) statt seriell:
@@ -278,6 +282,30 @@ uint32_t previousMillis_co2 = 0;
 const char* MONITOR_URL = "https://monitor3.uedasoft.com/postvalue.php";
 // ValueIDs (ppm/temp/hum) kommen aus secrets.h: MON_VALUEID_CO2/TEMP/HUM
 
+// Root-CA der Server-Kette (GTS Root R4, oeffentlich) fuer die TLS-Pruefung
+static const char MONITOR_CA_CERT[] =
+  "-----BEGIN CERTIFICATE-----\n"
+  "MIIDejCCAmKgAwIBAgIQf+UwvzMTQ77dghYQST2KGzANBgkqhkiG9w0BAQsFADBX\n"
+  "MQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UE\n"
+  "CxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIzMTEx\n"
+  "NTAzNDMyMVoXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoT\n"
+  "GUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFI0\n"
+  "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE83Rzp2iLYK5DuDXFgTB7S0md+8Fhzube\n"
+  "Rr1r1WEYNa5A3XP3iZEwWus87oV8okB2O6nGuEfYKueSkWpz6bFyOZ8pn6KY019e\n"
+  "WIZlD6GEZQbR3IvJx3PIjGov5cSr0R2Ko4H/MIH8MA4GA1UdDwEB/wQEAwIBhjAd\n"
+  "BgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDwYDVR0TAQH/BAUwAwEB/zAd\n"
+  "BgNVHQ4EFgQUgEzW63T/STaj1dj8tT7FavCUHYwwHwYDVR0jBBgwFoAUYHtmGkUN\n"
+  "l8qJUC99BM00qP/8/UswNgYIKwYBBQUHAQEEKjAoMCYGCCsGAQUFBzAChhpodHRw\n"
+  "Oi8vaS5wa2kuZ29vZy9nc3IxLmNydDAtBgNVHR8EJjAkMCKgIKAehhxodHRwOi8v\n"
+  "Yy5wa2kuZ29vZy9yL2dzcjEuY3JsMBMGA1UdIAQMMAowCAYGZ4EMAQIBMA0GCSqG\n"
+  "SIb3DQEBCwUAA4IBAQAYQrsPBtYDh5bjP2OBDwmkoWhIDDkic574y04tfzHpn+cJ\n"
+  "odI2D4SseesQ6bDrarZ7C30ddLibZatoKiws3UL9xnELz4ct92vID24FfVbiI1hY\n"
+  "+SW6FoVHkNeWIP0GCbaM4C6uVdF5dTUsMVs/ZbzNnIdCp5Gxmx5ejvEau8otR/Cs\n"
+  "kGN+hr/W5GvT1tMBjgWKZ1i4//emhA1JG1BbPzoLJQvyEotc03lXjTaCzv8mEbep\n"
+  "8RqZ7a2CPsgRbuvTPBwcOMBBmuFeU88+FSBX6+7iP0il8b4Z0QFqIwwMHfs/L6K1\n"
+  "vepuoxtGzi4CZ68zJpiq1UvSqTbFJjtbD4seiMHl\n"
+  "-----END CERTIFICATE-----\n";
+
 /* ------------------------------------------------------------
    Hilfsfunktionen
    ------------------------------------------------------------ */
@@ -535,13 +563,19 @@ void updateTimeState() {
 void monitorSend() {
   if (WiFi.status() != WL_CONNECTED) return;  // bleibt fällig, bis WLAN wieder da ist
   previousMillis_monitor = millis();
+  if (!timeIsValid()) {
+    Serial.println("Monitor: keine gueltige Zeit - TLS-Zertifikatspruefung nicht moeglich");
+    return;  // naechster Versuch in 5 min
+  }
 
+  WiFiClientSecure client;  // HTTPS mit fester Root-CA (GTS Root R4)
+  client.setCACert(MONITOR_CA_CERT);
   HTTPClient http;
   String httpRequestData;
   int httpResponseCode;
 
   // CO2
-  http.begin(MONITOR_URL);
+  http.begin(client, MONITOR_URL);
   http.addHeader("Content-Type", "application/x-www-form-urlencoded");
   httpRequestData = "valueid=" + String(MON_VALUEID_CO2) + "&value=" + String(co2_ppm);
   httpResponseCode = http.POST(httpRequestData);
@@ -554,7 +588,7 @@ void monitorSend() {
 
   // Temperatur
   if (!isnan(temp)) {
-    http.begin(MONITOR_URL);
+    http.begin(client, MONITOR_URL);
     http.addHeader("Content-Type", "application/x-www-form-urlencoded");
     httpRequestData = "valueid=" + String(MON_VALUEID_TEMP) + "&value=" + String(temp, 2);
     httpResponseCode = http.POST(httpRequestData);
@@ -568,7 +602,7 @@ void monitorSend() {
 
   // Luftfeuchte
   if (!isnan(hum)) {
-    http.begin(MONITOR_URL);
+    http.begin(client, MONITOR_URL);
     http.addHeader("Content-Type", "application/x-www-form-urlencoded");
     httpRequestData = "valueid=" + String(MON_VALUEID_HUM) + "&value=" + String(hum, 2);
     httpResponseCode = http.POST(httpRequestData);

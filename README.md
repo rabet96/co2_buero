@@ -7,7 +7,7 @@ CO2-Ampel für ESP32 (Dev Module) – Uni/Büro-Überwachung.
 - **SSD1306 OLED** (I2C): Display mit Seitenwechsel und I2C-Wächter
 - **LEDs**: CO2-Ampel (Grün <= 700 ppm, Gelb <= 1400 ppm, sonst Rot); interne Status-LED (GPIO 2) bleibt aus
 - **WLAN**: eduroam (WPA2-Enterprise) zuerst, danach Launchpad (WPA2-PSK, optional)
-- **Monitor**: HTTPS-POST an monitor3.uedasoft.com alle 5 Minuten
+- **Monitor**: HTTPS-POST an monitor3.uedasoft.com alle 5 Minuten (TLS mit fester Root-CA GTS Root R4 verifiziert, benoetigt gueltige NTP-Zeit)
 
 ## secrets.h
 
