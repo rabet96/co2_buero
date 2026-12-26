@@ -18,4 +18,4 @@ CO2-Ampel für ESP32 (Dev Module) – Büro/Raum-Überwachung.
 - MQTT-Versand alle 10 Minuten, **nur wenn mit WLAN „LAUNCHPAD“ verbunden**; sonst wird der Termin übersprungen (kein Nachholen)
 - Display + LEDs zeitgesteuert ein/aus
 
-Zugangsdaten (WLAN, Admin-Login) gehören in `secrets.h` und sind nicht versioniert.
+Zugangsdaten (WLAN, Admin-Login) und Pondslider-Monitor-ValueIDs gehören in `secrets.h` (Vorlage: `secrets.example.h`) und sind nicht versioniert.
