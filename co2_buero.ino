@@ -529,28 +529,54 @@ void updateTimeState() {
 /* ------------------------------------------------------------
    Monitor senden
    ------------------------------------------------------------ */
-int postValue(const char* id, const String& value) {
-  HTTPClient http;
-  http.setConnectTimeout(3000);
-  http.setTimeout(4000);
-  if (!http.begin(MONITOR_URL)) return -1;
-  http.addHeader("Content-Type", "application/x-www-form-urlencoded");
-  String body = "valueid=" + String(id) + "&value=" + value;
-  int code = http.POST(body);
-  Serial.print("Monitor: ");
-  Serial.print(body);
-  Serial.print(" -> HTTP ");
-  Serial.println(code);
-  http.end();
-  return code;
-}
-
 void monitorSend() {
   if (WiFi.status() != WL_CONNECTED) return;  // bleibt fällig, bis WLAN wieder da ist
   previousMillis_monitor = millis();
-  postValue(MON_VALUEID_CO2, String(co2_ppm));
-  if (!isnan(temp)) postValue(MON_VALUEID_TEMP, String(temp, 2));
-  if (!isnan(hum)) postValue(MON_VALUEID_HUM, String(hum, 2));
+
+  HTTPClient http;
+  String httpRequestData;
+  int httpResponseCode;
+
+  // CO2
+  http.begin(MONITOR_URL);
+  http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+  httpRequestData = "valueid=" + String(MON_VALUEID_CO2) + "&value=" + String(co2_ppm);
+  httpResponseCode = http.POST(httpRequestData);
+  Serial.print("gesendete Co2-Daten an Monitor: ");
+  Serial.println(httpRequestData);
+  Serial.print("HTTP Response code from Monitor: ");
+  Serial.println(httpResponseCode);
+  Serial.println(" ");
+  http.end();
+
+  // Temperatur
+  if (!isnan(temp)) {
+    http.begin(MONITOR_URL);
+    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+    httpRequestData = "valueid=" + String(MON_VALUEID_TEMP) + "&value=" + String(temp, 2);
+    httpResponseCode = http.POST(httpRequestData);
+    Serial.print("gesendete Temperatur an Monitor: ");
+    Serial.println(httpRequestData);
+    Serial.print("HTTP Response code from Monitor: ");
+    Serial.println(httpResponseCode);
+    Serial.println(" ");
+    http.end();
+  }
+
+  // Luftfeuchte
+  if (!isnan(hum)) {
+    http.begin(MONITOR_URL);
+    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+    httpRequestData = "valueid=" + String(MON_VALUEID_HUM) + "&value=" + String(hum, 2);
+    httpResponseCode = http.POST(httpRequestData);
+    Serial.print("gesendete Feuchtigkeit an Monitor: ");
+    Serial.println(httpRequestData);
+    Serial.print("HTTP Response code from Monitor: ");
+    Serial.println(httpResponseCode);
+    Serial.println(" ");
+    http.end();
+  }
+
   displayRecoverRequested = true;  // WLAN-Stromspitzen: Display danach neu initialisieren
 }
 
