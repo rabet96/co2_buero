@@ -5,6 +5,11 @@
     - MH-Z19B: CO2 (seriell) und Temperatur
     - DHT22:   Temperatur und Luftfeuchte
 
+   V22 - CO2-Messung wieder per PWM (Pin 5, grün) statt seriell:
+         Interrupt-erfasst wie im Wohnzimmer-Sketch, nicht blockierend.
+         Serielle Verbindung (RX2/TX2) dient nur noch den Infos in setup().
+         Die MH-Z19B-eigene Temperatur entfällt (Temperatur kommt vom DHT22).
+
    V21 - CO2-Messung alle 2 min über eigenen Intervall (MH-Z19B seriell);
          DHT22 bleibt beim Display-Seitenwechsel. Pondslider-ValueIDs stehen
          in secrets.h (MON_VALUEID_CO2/TEMP/HUM). MQTT ist in V18 entfernt
@@ -171,13 +176,44 @@ constexpr float DHT_HUM_OFFSET = -10.0f;
    MH-Z19B (UART2). - CO2
    ------------------------------------------------------------ */
 #include <MHZ19.h>
-#define RX2 16
+#define RX2 16              // nur noch für Infos (Firmware/Messbereich), Messwert per PWM
 #define TX2 17
 #define MHZ19_BAUDRATE 9600
 #define MHZ19_PROTOCOL SERIAL_8N1
+#define MHZ19_PWM_PIN 5     // grün: PWM-Messwert
+#define MHZ19_RANGE 5000
 MHZ19 mhz19b;
-int co2_ser = 0;
-float temp_mh = NAN;
+int co2_ppm = 0;
+
+// PWM-Erfassung per Interrupt (nicht blockierend)
+static portMUX_TYPE pwmMux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t isrRiseUs = 0, isrHighUs = 0;
+static volatile bool isrTainted = false;
+static volatile uint32_t pwmHighUs = 0, pwmPeriodUs = 0;  // letzter gültiger Zyklus
+static volatile bool pwmValid = false;
+static volatile bool dhtBusy = false;  // DHT-Lesen sperrt Interrupts -> Zyklus verwerfen
+
+void IRAM_ATTR pwmIsr() {
+  uint32_t now = micros();
+  if (digitalRead(MHZ19_PWM_PIN)) {  // steigende Flanke: vorigen Zyklus abschließen
+    if (isrRiseUs != 0 && isrHighUs != 0 && !isrTainted && !dhtBusy) {
+      uint32_t period = now - isrRiseUs;
+      if (period >= 950000UL && period <= 1050000UL) {  // MH-Z19B: ~1004 ms
+        portENTER_CRITICAL_ISR(&pwmMux);
+        pwmHighUs = isrHighUs;
+        pwmPeriodUs = period;
+        pwmValid = true;
+        portEXIT_CRITICAL_ISR(&pwmMux);
+      }
+    }
+    isrRiseUs = now;
+    isrHighUs = 0;
+    isrTainted = dhtBusy;
+  } else if (isrRiseUs != 0) {  // fallende Flanke: Länge des HIGH-Pegels
+    isrHighUs = now - isrRiseUs;
+    if (dhtBusy) isrTainted = true;
+  }
+}
 
 /* ------------------------------------------------------------
    SSD1306-OLED (I2C)
@@ -286,23 +322,42 @@ void connectLaunchpad() {
 /* ------------------------------------------------------------
    Messen
    ------------------------------------------------------------ */
+// Nimmt den letzten gültigen PWM-Zyklus: CO2 = Range * (Th - 2ms) / (Zyklus - 4ms)
+bool pwmReadCo2(int& ppm) {
+  uint32_t high, period;
+  bool ok;
+  portENTER_CRITICAL(&pwmMux);
+  high = pwmHighUs;
+  period = pwmPeriodUs;
+  ok = pwmValid;
+  portEXIT_CRITICAL(&pwmMux);
+  if (!ok) return false;
+  float th = high / 1000.0f, tc = period / 1000.0f;
+  float v = MHZ19_RANGE * (th - 2.0f) / (tc - 4.0f);
+  if (v < 0) v = 0;
+  if (v > MHZ19_RANGE) v = MHZ19_RANGE;
+  ppm = (int)lroundf(v);
+  return true;
+}
+
 void measureCo2() {
-  // MH-Z19B: ein Request liefert CO2 und Temperatur
-  int ppm = mhz19b.getCO2();
-  if (mhz19b.errorCode == RESULT_OK) {
-    co2_ser = ppm;
-    temp_mh = mhz19b.getTemperature(false);  // aus derselben Antwort, kein zweiter Request
-    Serial.printf("MH-Z19 CO2 seriell: %d ppm   Temperatur: %.0f C\n", co2_ser, temp_mh);
+  int ppm;
+  if (pwmReadCo2(ppm)) {
+    co2_ppm = ppm;
+    Serial.print("MH-Z19 CO2 pwm: ");
+    Serial.println(co2_ppm);
   } else {
-    Serial.printf("MH-Z19 Fehler (errorCode %d%s) - alter Wert bleibt\n", mhz19b.errorCode,
-                  mhz19b.errorCode == RESULT_TIMEOUT ? ": keine Antwort, 5V/GND/RX-TX pruefen" : "");
+    Serial.println("MH-Z19 PWM: noch kein gueltiger Zyklus (alter Wert bleibt)");
   }
 }
 
 void measureDht() {
   // DHT22
   float t = NAN, h = NAN;
-  if (dhtRead(t, h)) {
+  dhtBusy = true;  // DHT-Lesen sperrt Interrupts -> PWM-Zyklus verwerfen
+  bool dhtOk = dhtRead(t, h);
+  dhtBusy = false;
+  if (dhtOk) {
     temp = t + DHT_TEMP_OFFSET;
     hum = h + DHT_HUM_OFFSET;
     Serial.printf("DHT22 - Temperatur:  roh %.1f  Korrektur %+.1f  -> %.1f C\n", t, DHT_TEMP_OFFSET, temp);
@@ -368,7 +423,7 @@ void drawPageCo2() {
   display.print(timeIsValid() ? myTZ.dateTime("G:i T ~(O~)") : String("--:--"));
   display.setCursor(30, 22);
   display.setTextSize(4);
-  display.print(co2_ser);
+  display.print(co2_ppm);
   display.setTextSize(1);
   display.setCursor(30, 56);
   display.print("Co2 / ppm ");
@@ -446,9 +501,9 @@ void updateLeds() {
     return;
   }
   // grün bis 700 ppm, gelb bis 1400 ppm, rot darüber (Grenzwerte jeweils inklusive)
-  digitalWrite(LED_GREEN, co2_ser <= LIMIT_GREEN);
-  digitalWrite(LED_YELLOW, co2_ser > LIMIT_GREEN && co2_ser <= LIMIT_YELLOW);
-  digitalWrite(LED_RED, co2_ser > LIMIT_YELLOW);
+  digitalWrite(LED_GREEN, co2_ppm <= LIMIT_GREEN);
+  digitalWrite(LED_YELLOW, co2_ppm > LIMIT_GREEN && co2_ppm <= LIMIT_YELLOW);
+  digitalWrite(LED_RED, co2_ppm > LIMIT_YELLOW);
 }
 
 void updateTimeState() {
@@ -493,7 +548,7 @@ int postValue(const char* id, const String& value) {
 void monitorSend() {
   if (WiFi.status() != WL_CONNECTED) return;  // bleibt fällig, bis WLAN wieder da ist
   previousMillis_monitor = millis();
-  postValue(MON_VALUEID_CO2, String(co2_ser));
+  postValue(MON_VALUEID_CO2, String(co2_ppm));
   if (!isnan(temp)) postValue(MON_VALUEID_TEMP, String(temp, 2));
   if (!isnan(hum)) postValue(MON_VALUEID_HUM, String(hum, 2));
   displayRecoverRequested = true;  // WLAN-Stromspitzen: Display danach neu initialisieren
@@ -711,7 +766,13 @@ void setup() {
   delay(500);
   digitalWrite(LED_GREEN, LOW);
 
-  // erste Messung
+  // CO2-Messung per PWM (Interrupt, nicht blockierend)
+  pinMode(MHZ19_PWM_PIN, INPUT);
+  attachInterrupt(digitalPinToInterrupt(MHZ19_PWM_PIN), pwmIsr, CHANGE);
+
+  // erste Messung: auf ersten gültigen PWM-Zyklus warten (max. 3 s)
+  t0 = millis();
+  while (!pwmValid && millis() - t0 < 3000) delay(10);
   measureCo2();
   measureDht();
 
@@ -752,7 +813,7 @@ void loop() {
   if (now - lastLogMs >= 30000) {
     lastLogMs = now;
     Serial.printf("[%lus] T=%.1f H=%.1f CO2=%d | WiFi=%d %s RSSI=%d | Disp=%s%s | heap=%u\n",
-                  (unsigned long)(now / 1000), temp, hum, co2_ser,
+                  (unsigned long)(now / 1000), temp, hum, co2_ppm,
                   (int)WiFi.status(), WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : "-", WiFi.RSSI(),
                   displayOk ? "ok" : "FEHLT", offTime ? "(aus)" : "", (unsigned)ESP.getFreeHeap());
   }
