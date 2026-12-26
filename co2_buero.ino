@@ -5,6 +5,8 @@
     - MH-Z19B: CO2 (seriell) und Temperatur
     - DHT22:   Temperatur und Luftfeuchte
 
+   V23 - Status-LED des DevKit (GPIO 2) wird in setup() ausgeschaltet.
+
    V22 - CO2-Messung wieder per PWM (Pin 5, grün) statt seriell:
          Interrupt-erfasst wie im Wohnzimmer-Sketch, nicht blockierend.
          Serielle Verbindung (RX2/TX2) dient nur noch den Infos in setup().
@@ -239,6 +241,7 @@ uint32_t displayLastTryMs = 0;
 #define LED_GREEN 32
 #define LED_YELLOW 33
 #define LED_RED 25
+#define LED_STATUS 2  // interne Status-LED des DevKit, bleibt aus (LOW = aus)
 #define LIMIT_GREEN 700
 #define LIMIT_YELLOW 1400
 
@@ -722,6 +725,10 @@ void setup() {
   Serial.println("\n\n--- Setup ---");
   Serial.print("Reset-Grund: ");
   Serial.println(resetReasonText());
+
+  // Status-LED des DevKit ausschalten
+  pinMode(LED_STATUS, OUTPUT);
+  digitalWrite(LED_STATUS, LOW);
 
   // LEDs: alle an (Lampentest)
   pinMode(LED_GREEN, OUTPUT);
