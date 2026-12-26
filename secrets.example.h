@@ -3,13 +3,17 @@
    secrets.h ist per .gitignore vom Commit ausgeschlossen.
    ------------------------------------------------------------ */
 
-// WLAN
-#define WIFI_SSID "SSID_EINTRAGEN"
-#define WIFI_PASSWORD "PASSWORT_EINTRAGEN"
+// eduroam (WPA2-Enterprise)
+#define WIFI_SSID_EDU "eduroam"
+#define EAP_ANONYMOUS_IDENTITY "anonymous@example.com"
+#define EAP_IDENTITY "BENUTZER@example.com"
+#define EAP_PASSWORD "PASSWORT_EINTRAGEN"
+#define EAP_VALIDATE_SERVER 0
+static const char EAP_CA_CERT[] = "";
 
-// Admin-Login (Webserver + OTA)
-#define ADMIN_USER "admin"
-#define ADMIN_PASSWORD "bitte-aendern"
+// Launchpad (optionales WPA2-PSK-WLAN; leere SSID = nicht verwenden)
+#define WIFI_SSID "LAUNCHPAD"
+#define WIFI_PASSWORD "PASSWORT_EINTRAGEN"
 
 // Pondslider-Monitor ValueIDs (postvalue.php)
 #define MON_VALUEID_CO2 "VALUEID_PPM_EINTRAGEN"    // ppm
