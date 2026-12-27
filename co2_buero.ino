@@ -381,7 +381,7 @@ void measureCo2() {
     Serial.println("MH-Z19 PWM: noch kein gueltiger Zyklus (alter Wert bleibt)");
   }
 
-  int serialPpm = mhz19b.getConcentration();
+  int serialPpm = mhz19b.getCO2();
   if (serialPpm >= 0) {
     Serial.print("MH-Z19 CO2 seriell: ");
     Serial.println(serialPpm);
