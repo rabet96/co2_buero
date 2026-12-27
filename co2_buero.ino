@@ -380,6 +380,14 @@ void measureCo2() {
   } else {
     Serial.println("MH-Z19 PWM: noch kein gueltiger Zyklus (alter Wert bleibt)");
   }
+
+  int serialPpm = mhz19b.getConcentration();
+  if (serialPpm >= 0) {
+    Serial.print("MH-Z19 CO2 seriell: ");
+    Serial.println(serialPpm);
+  } else {
+    Serial.println("MH-Z19 seriell: Messwert nicht verfuegbar");
+  }
 }
 
 void measureDht() {
@@ -407,7 +415,7 @@ bool displayProbe() {
 }
 
 void drawPageEnv() {
-  display.clearDisplay();
+ display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   /* TEST: kein Datum und IP
   display.setTextSize(1);
@@ -420,28 +428,36 @@ void drawPageEnv() {
   // 128x64 in zwei Zeilen à 32 px: Beschriftung (8 px) darüber, Wert Größe 3 (24 px) darunter.
 
   // Zeile 1: Temperatur
+  /* keine Beschriftung mehr, dafür TEMP in Zeile 0
   display.setTextSize(1);
   display.setCursor(0, 0);
   display.print("Temperatur");
   display.setTextSize(3);
   display.setCursor(0, 8);
+  */
+ // Zeile 1: Temperatur
+  display.setTextSize(3);
+  display.setCursor(0, 0);
   display.print(temp, 1);
   int16_t x = display.getCursorX() + 4;
-  display.drawCircle(x + 3, 12, 3, SSD1306_WHITE);  // Grad-Symbol gezeichnet
+  display.drawCircle(x + 3, 4, 3, SSD1306_WHITE);  // Grad-Symbol gezeichnet
   display.setTextSize(2);
-  display.setCursor(x + 10, 16);
+  display.setCursor(x + 10, 8);
   display.print("C");
 
   // Zeile 2: Luftfeuchte
+/* kein Kopfzeile
   display.setTextSize(1);
   display.setCursor(0, 32);
   display.print("Feuchte");
+  */
+  // Zeile 2: Luftfeuchte
   display.setTextSize(3);
-  display.setCursor(0, 40);
+  display.setCursor(0, 32);
   display.print(hum, 1);
   x = display.getCursorX() + 4;
   display.setTextSize(2);
-  display.setCursor(x, 48);
+  display.setCursor(x, 40);
   display.print("%");
   display.display();
 }
